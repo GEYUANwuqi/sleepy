@@ -1,22 +1,30 @@
 // AutoX.js v6 (Rhino). Set the station URL and this Android device's Key.
 var SITE_URL = "";
 var DEVICE_KEY = "";
-var COLLECT_APP = false;
+var COLLECT_APP = false; // 需要 AutoX.js 无障碍服务，仅采集前台应用名，不读取窗口标题。
+
+function foregroundAppName() {
+    try {
+        if (!auto.service) return null;
+        var pkg = currentPackage();
+        if (!pkg) return null;
+        var name = String(app.getAppName(pkg) || "").trim();
+        // Android may return the package identifier when no label is available.
+        if (!name || name === String(pkg)) return null;
+        return name.slice(0, 512).replace(/[\uD800-\uDBFF]$/, "");
+    } catch (error) {
+        return null;
+    }
+}
 
 function collect() {
     var keyguard = context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
     var using = device.isScreenOn() && !keyguard.isKeyguardLocked();
-    var status = null;
-    if (using && COLLECT_APP && auto.service) {
-        var pkg = currentPackage();
-        if (pkg) {
-            status = String(app.getAppName(pkg) || pkg).slice(0, 512);
-        }
-    }
     var battery = device.getBattery();
     return {
         using: Boolean(using),
-        status: status,
+        status: null,
+        app_name: using && COLLECT_APP ? foregroundAppName() : null,
         battery_percent: battery >= 0 && battery <= 100 ? Number(battery) : null,
         charging: Boolean(device.isCharging())
     };

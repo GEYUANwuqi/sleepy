@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { metrics, type Device } from './api'
+import { readingFields, type Device } from './api'
 const props = defineProps<{ device: Device }>()
 const readings = computed(() => {
   const { state, custom_fields } = props.device
   return [
-    ...metrics
-      .filter((f) => !custom_fields.some((c) => c.key === f.key))
-      .map((f) => ({ ...f, unit: '%' })),
-    ...(custom_fields ?? []).map((f) => ({ ...f, unit: '' })),
+    ...readingFields.filter((f) => !custom_fields.some((c) => c.key === f.key)),
+    ...custom_fields.map((f) => ({ ...f, unit: '' })),
   ]
     .filter((f) => state[f.key] != null && !('role' in f && f.role === 'external_power'))
     .map((f) => {

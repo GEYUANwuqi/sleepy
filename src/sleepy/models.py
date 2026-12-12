@@ -28,7 +28,8 @@ CUSTOM_TYPES = {
 }
 REPORT_FIELDS = {
     "using": (bool | None, None),
-    "status": (Annotated[str, Field(max_length=512)] | None, None),
+    "status": (Text | None, None),
+    "app_name": (Text | None, None),
     "battery_percent": (Annotated[int, Field(ge=0, le=100)] | None, None),
     "charging": (bool | None, None),
     "cpu_percent": (Percent | None, None),

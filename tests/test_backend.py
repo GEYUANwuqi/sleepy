@@ -71,6 +71,7 @@ def test_flat_report_strict_validation_and_defaults(admin_client):
             {
                 "using": True,
                 "status": "Editor",
+                "app_name": "未启用的应用名",
                 "battery_percent": 86,
                 "charging": False,
                 "id": "other",
@@ -152,6 +153,38 @@ def test_visibility_key_rotation_and_device_disable(admin_client):
     assert report(client, rotated, {}).status_code == 403
     assert client.delete(f"/api/admin/devices/{d['id']}", headers=headers).status_code == 204
     assert report(client, rotated, {}).status_code == 401
+
+
+def test_foreground_app_has_independent_permissions_and_clears_on_next_report(admin_client):
+    client, _, headers, _ = admin_client
+    config = {
+        "name": "手机",
+        "kind": "phone",
+        "os": "android",
+        "receive_fields": ["using", "status", "app_name"],
+        "public_fields": ["using", "status"],
+    }
+    device = new_device(client, headers, **config)
+    key = device["key"]
+    payload = {"using": True, "status": "休息中", "app_name": "哔哩哔哩"}
+    assert report(client, key, payload | {"title": "视频标题"}).status_code == 204
+    assert client.get("/api/admin/devices").json()["devices"][0]["state"] == payload
+    public = client.get("/api/status").json()
+    assert public["devices"][0]["state"] == {"using": True, "status": "休息中"}
+    assert report(client, key, payload | {"app_name": "QQ"}).status_code == 204
+    assert client.get("/api/status").json() == public
+    for invalid in (123, {"name": "QQ"}, "字" * 513):
+        assert report(client, key, {"app_name": invalid}).status_code == 422
+
+    config["public_fields"] = ["using", "app_name"]
+    url = f"/api/admin/devices/{device['id']}"
+    assert client.put(url, headers=headers, json=config).status_code == 204
+    assert client.get("/api/status").json()["devices"][0]["state"] == {
+        "using": True,
+        "app_name": "QQ",
+    }
+    assert report(client, key, {"using": False}).status_code == 204
+    assert client.get("/api/status").json()["devices"][0]["state"]["app_name"] is None
 
 
 def test_disabling_fields_and_changing_type_clears_state(admin_client):
@@ -279,7 +312,7 @@ def test_device_local_fields_visibility_and_schema_changes(admin_client):
     config["receive_fields"].remove("temperature")
     assert client.put(endpoint, headers=headers, json=config).status_code == 204
     assert "temperature" not in app.state.store.device(first["id"])["state"]
-    for key in ("status", "id", "name", "_bad"):
+    for key in ("status", "app_name", "id", "name", "_bad"):
         config["custom_fields"] = [temperature | {"key": key}]
         assert client.put(endpoint, headers=headers, json=config).status_code == 422
 

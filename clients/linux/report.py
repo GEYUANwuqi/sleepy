@@ -10,6 +10,9 @@ import shutil
 import subprocess
 import sys
 import time
+from configparser import ConfigParser
+from configparser import Error as ConfigError
+from functools import cache
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -17,13 +20,69 @@ from urllib.parse import urlsplit
 # 填写本站根地址和后台为这台设备生成的 Key。
 SITE_URL = ""
 DEVICE_KEY = ""
-COLLECT_APP = False
+COLLECT_APP = False  # 需要 X11 和 xprop，仅采集前台应用名，不读取窗口标题。
+
+
+@cache
+def desktop_names():
+    """Index launcher names once, with user entries taking precedence."""
+    home = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"
+    dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    locale = os.getenv("LC_ALL") or os.getenv("LC_MESSAGES") or os.getenv("LANG", "")
+    locale = locale.split(".")[0].split("@")[0]
+    keys = (f"Name[{locale}]", f"Name[{locale.split('_')[0]}]", "Name")
+    names = {}
+    for root in (home, *dirs.split(os.pathsep)):
+        if not Path(root).is_absolute():
+            continue
+        for path in (Path(root) / "applications").glob("*.desktop"):
+            config = ConfigParser(interpolation=None, strict=False)
+            try:
+                config.read(path, encoding="utf-8")
+                entry = config["Desktop Entry"]
+            except (ConfigError, KeyError, UnicodeError):
+                continue
+            if entry.get("Type", "Application") != "Application":
+                continue
+            for key in keys:
+                if name := entry.get(key):
+                    names.setdefault(path.stem.casefold(), name)
+                    if wm_class := entry.get("StartupWMClass"):
+                        names.setdefault(wm_class.casefold(), name)
+                    break
+    return names
+
+
+def application_name(properties):
+    # Only use the class, never the instance or window title.
+    match = re.search(r'^WM_CLASS\(STRING\) = "[^"\n]*", "([^"\n]+)"$', properties, re.MULTILINE)
+    candidates = [match[1]] if match else []
+    pid = re.search(r"^_NET_WM_PID\(CARDINAL\) = (\d+)$", properties, re.MULTILINE)
+    if pid:
+        try:
+            exe = os.readlink(f"/proc/{pid[1]}/exe").removesuffix(" (deleted)")
+            candidates.append(Path(exe).name)
+        except OSError:
+            pass
+    if not candidates:
+        return None
+    names = desktop_names()
+    labels = [names[c.casefold()] for c in candidates if c.casefold() in names]
+    for candidate in labels + candidates:
+        name = re.sub(r"\.(exe|appimage)$", "", candidate, flags=re.IGNORECASE).strip()
+        if not name or not name.isprintable() or "/" in name or "\\" in name:
+            continue
+        # A dotted ID is a poor fallback, but a launcher can legitimately be named draw.io.
+        if candidate not in labels and re.fullmatch(r"(?:[\w-]+\.)+[\w-]+", name):
+            continue
+        return "QQ" if name.casefold() == "qq" else name[:512]
+    return None
 
 
 def linux_activity(collect_app):
     if os.environ.get("XDG_SESSION_TYPE") == "wayland" or not os.environ.get("DISPLAY"):
         return None, None
-    using, status = None, None
+    using, app_name = None, None
     x11_name, xss_name = ctypes.util.find_library("X11"), ctypes.util.find_library("Xss")
     if x11_name and xss_name:
 
@@ -68,19 +127,17 @@ def linux_activity(collect_app):
                 timeout=1,
             )
             window = re.search(r"0x[\da-fA-F]+", result)
-            if window:
+            if window and int(window[0], 16):
                 result = subprocess.check_output(
-                    ["xprop", "-id", window[0], "_NET_WM_PID"],
+                    ["xprop", "-id", window[0], "WM_CLASS", "_NET_WM_PID"],
                     text=True,
                     stderr=subprocess.DEVNULL,
                     timeout=1,
                 )
-                pid = re.search(r"=\s*(\d+)", result)
-                if pid:
-                    status = Path(os.readlink(f"/proc/{int(pid[1])}/exe")).name
-        except (subprocess.SubprocessError, OSError):
+                app_name = application_name(result)
+        except (subprocess.SubprocessError, OSError, UnicodeError):
             pass
-    return using, status
+    return using, app_name
 
 
 def battery_status():
@@ -110,10 +167,16 @@ def battery_status():
 def collect():
     percent, charging = battery_status()
     try:
-        using, status = linux_activity(COLLECT_APP)
+        using, app_name = linux_activity(COLLECT_APP)
     except (OSError, AttributeError):
-        using, status = None, None
-    return {"using": using, "status": status, "battery_percent": percent, "charging": charging}
+        using, app_name = None, None
+    return {
+        "using": using,
+        "app_name": app_name,
+        "status": None,
+        "battery_percent": percent,
+        "charging": charging,
+    }
 
 
 def endpoint(key):

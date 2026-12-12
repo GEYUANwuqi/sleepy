@@ -7,15 +7,75 @@ import json
 import subprocess
 import sys
 import time
+from functools import lru_cache
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
-from pathlib import Path
+from pathlib import PureWindowsPath
 from urllib.parse import urlsplit
 
 # 填写本站根地址和后台为这台设备生成的 Key。
 SITE_URL = ""
 DEVICE_KEY = ""
-COLLECT_APP = False
+COLLECT_APP = False  # 仅采集前台应用名，不读取窗口标题。
 SMTC_KEY = ""  # 仅 smtc 模式用到，填写后台生成的音乐 Key。
+
+
+def version_name(path):
+    """Read the executable's localized name from its Win32 version resource."""
+    from ctypes import wintypes
+
+    version = ctypes.windll.version
+    version.GetFileVersionInfoSizeW.argtypes = [wintypes.LPCWSTR, wintypes.LPDWORD]
+    version.GetFileVersionInfoSizeW.restype = wintypes.DWORD
+    version.GetFileVersionInfoW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+    ]
+    version.VerQueryValueW.argtypes = [
+        wintypes.LPCVOID,
+        wintypes.LPCWSTR,
+        ctypes.POINTER(wintypes.LPVOID),
+        wintypes.PUINT,
+    ]
+    size = version.GetFileVersionInfoSizeW(path, None)
+    if not size:
+        return None
+    info = ctypes.create_string_buffer(size)
+    if not version.GetFileVersionInfoW(path, 0, size, info):
+        return None
+
+    value, length = wintypes.LPVOID(), wintypes.UINT()
+
+    def query(key):
+        return version.VerQueryValueW(info, key, ctypes.byref(value), ctypes.byref(length))
+
+    if not query(r"\VarFileInfo\Translation"):
+        return None
+    # Translation is an array of language/code page pairs, each two WORDs.
+    pairs = ctypes.cast(value, ctypes.POINTER(wintypes.WORD * 2))
+    for lang, code_page in pairs[: length.value // 4]:
+        table = rf"\StringFileInfo\{lang:04x}{code_page:04x}"
+        for field in ("FileDescription", "ProductName"):
+            if query(table + "\\" + field) and length.value:
+                name = ctypes.wstring_at(value, length.value).split("\0", 1)[0].strip()
+                if name and "\\" not in name and "/" not in name:
+                    return name
+    return None
+
+
+@lru_cache(maxsize=64)
+def windows_app_name(path):
+    filename = PureWindowsPath(path).name
+    if filename.casefold() == "qq.exe":
+        return "QQ"
+    try:
+        name = version_name(path) or filename
+    except (AttributeError, OSError):
+        name = filename
+    if name.casefold().endswith(".exe"):
+        name = name[:-4]
+    return name.strip()[:512] or None
 
 
 def windows_activity(collect_app):
@@ -44,7 +104,7 @@ def windows_activity(collect_app):
             user.CloseDesktop(desktop)
     else:
         using = False
-    status = None
+    app_name = None
     if collect_app and using:
         pid = wintypes.DWORD()
         user.GetWindowThreadProcessId(user.GetForegroundWindow(), ctypes.byref(pid))
@@ -64,10 +124,10 @@ def windows_activity(collect_app):
                 size = wintypes.DWORD(32768)
                 path = ctypes.create_unicode_buffer(size.value)
                 if kernel.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(size)):
-                    status = Path(path.value).name
+                    app_name = windows_app_name(path.value)
             finally:
                 kernel.CloseHandle(handle)
-    return using, status
+    return using, app_name
 
 
 def battery_status():
@@ -102,12 +162,13 @@ def battery_status():
 def collect():
     percent, charging = battery_status()
     try:
-        using, status = windows_activity(COLLECT_APP)
+        using, app_name = windows_activity(COLLECT_APP)
     except (OSError, AttributeError):
-        using, status = None, None
+        using, app_name = None, None
     return {
         "using": using,
-        "status": status,
+        "status": None,
+        "app_name": app_name,
         "battery_percent": percent,
         "charging": charging,
     }

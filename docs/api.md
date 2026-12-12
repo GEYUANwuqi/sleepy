@@ -21,18 +21,21 @@
 curl --fail-with-body -X POST http://127.0.0.1:8080/api/device/report \
   -H "Authorization: Bearer ${SLEEPY_DEVICE_KEY}" \
   -H 'Content-Type: application/json' \
-  -d '{"using":true,"status":"工作中"}'
+  -d '{"using":true,"app_name":"QQ","status":"工作中"}'
 ```
 
 | 字段 | 接收的值 |
 | --- | --- |
 | `using` | 布尔值，表示设备是否正在使用 |
+| `app_name` | 前台应用的显示名称，最多 512 个字符，如 `"QQ"`、`"哔哩哔哩"`。请勿发送窗口标题、路径或包名。无法获取时发送 `null` |
 | `status` | 活动描述，最多 512 个字符 |
 | `battery_percent`、`charging` | 电量为 0–100 的整数，充电状态为布尔值。Windows 客户端在插电或电池充电时上报 `true` |
 | `cpu_percent`、`gpu_percent`、`memory_percent` | 使用率为 0–100 的数值 |
 | 设备自定义字段 | 使用后台定义的字段标识与类型，直接放在 JSON 顶层 |
 
 服务端通过 Key 识别设备，并记录接收时间。只有该设备配置为接收的字段会入库；未知字段会忽略，省略的接收字段会恢复为 `null`。Key 无效返回 `401`，设备停用返回 `403`，接收字段类型或范围有误返回 `422`。
+
+「当前应用」与「活动描述」独立设置接收和公开权限。使用内置脚本时，需在设备上[开启应用名采集](../clients/README.md#显示当前应用)。
 
 ## 音乐上报
 

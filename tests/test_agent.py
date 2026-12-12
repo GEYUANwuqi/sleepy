@@ -49,10 +49,11 @@ def test_standalone_report(tmp_path, platform):
                 platform
             ):
                 subprocess.run(command, cwd=tmp_path, check=True, timeout=10)
-                fields = {"using", "status", "battery_percent", "charging"}
+                fields = {"using", "status", "app_name", "battery_percent", "charging"}
                 if platform == "windows":
                     fields.update(("cpu_percent", "memory_percent", "gpu_percent"))
                 assert set(received[-1][2]) == fields
+                assert received[-1][2]["app_name"] is None
         finally:
             server.shutdown()
             worker.join()
@@ -107,6 +108,7 @@ def test_windows_power_report(monkeypatch, ac, flags, percent, success, expected
     assert payload == {
         "using": None,
         "status": None,
+        "app_name": None,
         "battery_percent": expected[0],
         "charging": expected[1],
     }

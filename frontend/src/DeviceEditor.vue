@@ -189,6 +189,9 @@ function cleanPublic() {
                   </template>
                   <strong v-else>{{ field.name }}</strong>
                   <code class="field-key">{{ field.key }}</code>
+                  <p v-if="!isCustom(field) && field.key === 'app_name'" class="hint">
+                    在客户端开启 COLLECT_APP 后，仅上报前台应用名，不读取窗口标题。
+                  </p>
                 </div>
                 <div class="field-permissions">
                   <label class="check"

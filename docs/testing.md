@@ -48,9 +48,9 @@ node --check clients/android/report.js
 
 仓库中的 `src/sleepy/static/` 包含预构建页面及前端依赖许可证，克隆源码后可直接启动服务。
 
-Android 的脚本语法检查可在 Node.js 下执行。屏幕与电池采集、前台应用权限及锁屏后的持续上报需要在AutoX.js上运行。
+有 Node.js 时，pytest 会模拟 AutoX.js，检查 Android 应用名、锁屏、无障碍权限缺失和包名过滤。屏幕与电池采集、前台应用权限及锁屏后的持续上报需要在 AutoX.js 上验证。
 
-Windows 工作流检查 Python 客户端入口。静默计划任务、登录后的桌面状态和 SMTC 音乐采集需要在 Windows 桌面会话中验证。
+Windows 客户端测试模拟前台进程及应用名称解析。在 Windows 上还会实际读取文件版本信息。静默计划任务、登录后的桌面状态和 SMTC 音乐采集需要在 Windows 桌面会话中验证。
 
-Linux X11 自动采集需要系统 X11/Xss 库；应用名称采集还需 `xprop`。
+Linux 客户端测试模拟 X11 窗口属性并使用临时 `.desktop` 文件验证本地化名称。X11 自动采集需要系统 X11/Xss 库，应用名称采集还需 `xprop`。
 Wayland 或无桌面环境仍可主动上报 JSON，自动采集不到的值为 `null`。

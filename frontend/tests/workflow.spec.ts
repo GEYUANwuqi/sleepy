@@ -60,6 +60,7 @@ test('initialize admin, create device, report, live privacy change and persisten
   await page.getByLabel('公开电池电量').check()
   await expect(page.getByLabel('接收CPU 使用率')).toHaveCount(0)
   await page.getByRole('button', { name: '添加字段', exact: true }).click()
+  await page.getByLabel('启用当前应用').check()
   await page.getByLabel('启用CPU 使用率').check()
   await page.getByLabel('字段标识', { exact: true }).fill('power_cable')
   await page.getByLabel('显示名称', { exact: true }).fill('外接电源')
@@ -80,6 +81,10 @@ test('initialize admin, create device, report, live privacy change and persisten
   await page.getByRole('button', { name: '完成' }).click()
   await expect(page.getByLabel('接收备注')).toHaveCount(0)
   await expect(page.locator('.field-cards > :last-child')).toHaveAccessibleName('添加字段')
+  await expect(page.getByLabel('接收当前应用')).not.toBeChecked()
+  await expect(page.getByLabel('公开当前应用')).toBeDisabled()
+  await page.getByLabel('接收当前应用').check()
+  await page.getByLabel('公开当前应用').check()
   await expect(page.getByLabel('接收CPU 使用率')).not.toBeChecked()
   await expect(page.getByLabel('公开CPU 使用率')).toBeDisabled()
   await page.getByLabel('接收CPU 使用率').check()
@@ -99,7 +104,8 @@ test('initialize admin, create device, report, live privacy change and persisten
   const reportHeaders = { Authorization: `Bearer ${key}` }
   const readings = {
     using: true,
-    status: 'Visual Studio Code',
+    status: '工作中',
+    app_name: 'QQ',
     battery_percent: 86,
     charging: true,
     cpu_percent: 23.5,
@@ -107,7 +113,7 @@ test('initialize admin, create device, report, live privacy change and persisten
   }
   const response = await request.post('/api/device/report', {
     headers: reportHeaders,
-    data: { ...readings, power_cable: true },
+    data: { ...readings, power_cable: true, title: '聊天窗口标题' },
   })
   expect(response.status()).toBe(204)
   const visitor = await browser.newContext()
@@ -127,18 +133,23 @@ test('initialize admin, create device, report, live privacy change and persisten
   await publicPage.goto('/')
   await expect(publicPage.locator('.public-wallpaper')).toHaveAttribute('src', defaultBackground)
   await expect(publicPage.getByRole('heading', { name: '开发笔记本' })).toBeVisible()
-  await expect(publicPage.getByText('Visual Studio Code')).toBeVisible()
+  await expect(publicPage.getByText('工作中')).toBeVisible()
   await expect(publicPage.getByText('温度（℃）')).toBeVisible()
   await expect(publicPage.getByText('23.5%')).toBeVisible()
   for (const view of [page, publicPage]) {
+    await expect(view.getByText('当前应用', { exact: true })).toBeVisible()
+    await expect(view.getByText('QQ', { exact: true })).toBeVisible()
+    await expect(view.getByText('聊天窗口标题')).toHaveCount(0)
     await expect(view.getByText(/已接电 · 充电中/)).toBeVisible()
   }
   const pluggedIn = await request.post('/api/device/report', {
     headers: reportHeaders,
-    data: { ...readings, battery_percent: 100 },
+    data: { ...readings, status: null, app_name: '哔哩哔哩', battery_percent: 100 },
   })
   expect(pluggedIn.status()).toBe(204)
   for (const view of [page, publicPage]) {
+    await expect(view.getByText('哔哩哔哩', { exact: true })).toBeVisible()
+    await expect(view.getByText('QQ', { exact: true })).toHaveCount(0)
     await expect(view.getByText(/电量 100% · 充电中/)).toBeVisible()
   }
   await page.getByLabel('启用SMTC').click()
@@ -171,7 +182,7 @@ test('initialize admin, create device, report, live privacy change and persisten
   await page.getByRole('button', { name: '保存设备', exact: true }).click()
   for (const view of [publicPage, page]) {
     await expect(view.getByText('笔记本失联了喵', { exact: true })).toBeVisible({ timeout: 15000 })
-    await expect(view.getByText(/Visual Studio Code|电量 100%|23\.5%|温度（℃）/)).toHaveCount(0)
+    await expect(view.getByText(/哔哩哔哩|电量 100%|23\.5%|温度（℃）/)).toHaveCount(0)
   }
   // Editing a Vue-reactive device must open correctly, and privacy updates propagate over SSE.
   await request.post('/api/device/report', {

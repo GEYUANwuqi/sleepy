@@ -6,13 +6,23 @@
 
 1. 登录 Sleepy 管理后台，在「设备与状态」创建设备，复制生成的设备 Key。每台设备使用自己的 Key。
 2. 下载对应平台的脚本，编辑开头的 `SITE_URL` 和 `DEVICE_KEY`。`SITE_URL` 填设备能访问的站点根地址，例如 `https://sleepy.example.com`，脚本会自动补上接口路径。如果站点部署在另一台机器上，请填那台机器的域名或局域网地址。
-3. 基础字段包括使用状态和可读取的电池信息。需要上报前台应用名称时，开启脚本中的 `COLLECT_APP`，并在后台「编辑设备」中允许接收 `status` 字段。
+3. 默认上报使用状态和可读取的电池信息。需要显示当前应用时，按下方步骤开启采集。
 
 ```python
 SITE_URL = "https://sleepy.example.com"
 DEVICE_KEY = "这里填该设备的 Key"
 COLLECT_APP = False
 ```
+
+## 显示当前应用
+
+1. 在后台「编辑设备 → 添加字段」勾选「当前应用」并点「完成」。勾选「接收」，要在首页显示时再勾选「公开」，然后保存设备。
+2. 将 Windows 或 Linux 脚本中的 `COLLECT_APP` 改为 `True`，Android 脚本改为 `true`。Android 还需为 AutoX.js 开启无障碍服务。
+3. 重新运行脚本，在设备上切换应用，检查后台设备卡片上的「当前应用」。
+
+脚本只在设备使用中采集前台应用名，不读取窗口标题、聊天内容或视频标题。Windows 会读取程序的名称信息，缺失时使用去掉 `.exe` 的文件名，如 `QQ.exe` 显示为「QQ」。Android 使用系统提供的应用名，如「哔哩哔哩」，取不到名称时不显示包名。Linux 在 X11 下优先匹配桌面启动器的本地化名称，找不到时尝试使用窗口类名或程序名。
+
+升级旧脚本时请保留地址和 Key，按上面步骤启用新字段 `app_name`。新版脚本不再把应用名写入「活动描述」(`status`)，原有的公开设置不会自动转移。关闭采集、设备未在使用或无法识别应用时，脚本上报 `app_name: null`，卡片会清除上次的应用名。
 
 ## 运行脚本
 
@@ -28,7 +38,7 @@ Windows 和 Linux 单次上报成功后，终端会显示「上报成功」。�
 
 ## Android · AutoX.js
 
-使用支持 Rhino 脚本的 AutoX.js v6 导入并运行 `report.js`。默认上报屏幕是否点亮且已解锁、电量和充电状态。若启用了 `COLLECT_APP`，还需为 AutoX.js 开启无障碍服务。[AutoX.js 下载](https://github.com/aiselp/AutoX/releases)
+使用支持 Rhino 脚本的 AutoX.js v6 导入并运行 `report.js`。默认上报屏幕是否点亮且已解锁、电量和充电状态。[AutoX.js 下载](https://github.com/aiselp/AutoX/releases)
 
 可在 AutoX.js 的运行管理中停止脚本。锁屏后经常掉线时，检查系统对 AutoX.js 的后台运行和电池限制。
 
@@ -87,7 +97,7 @@ py -3.12 report.py smtc
 两个 Python 脚本均支持 `report` 和 `run`。例如，在 Linux 终端执行以下命令可发送一份指定内容的快照：
 
 ```bash
-python3 report.py report --json '{"using":true,"status":"工作中"}'
+python3 report.py report --json '{"using":true,"app_name":"Firefox"}'
 ```
 
 用 `run` 在前台检查持续上报的情况，按 Ctrl+C 结束。要从自己的脚本直接发送请求，见[设备上报 API](../docs/api.md#设备上报)。

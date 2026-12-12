@@ -46,6 +46,7 @@ export interface Device {
     [key: string]: string | number | boolean | null | undefined
     using?: boolean | null
     status?: string | null
+    app_name?: string | null
     battery_percent?: number | null
     charging?: boolean | null
   }
@@ -156,17 +157,18 @@ export const systemNames: Record<System, string> = {
   android: 'Android',
   linux: 'Linux',
 }
-export const metrics = [
-  { key: 'cpu_percent', name: 'CPU 使用率' },
-  { key: 'gpu_percent', name: 'GPU 使用率' },
-  { key: 'memory_percent', name: '内存使用率' },
+export const readingFields = [
+  { key: 'app_name', name: '当前应用', unit: '' },
+  { key: 'cpu_percent', name: 'CPU 使用率', unit: '%' },
+  { key: 'gpu_percent', name: 'GPU 使用率', unit: '%' },
+  { key: 'memory_percent', name: '内存使用率', unit: '%' },
 ]
 export const fields = [
   { key: 'using', name: '使用状态' },
   { key: 'status', name: '活动描述' },
   { key: 'battery_percent', name: '电池电量' },
   { key: 'charging', name: '充电状态' },
-  ...metrics,
+  ...readingFields,
 ]
 
 export function deviceFields(custom: CustomField[]) {
