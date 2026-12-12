@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { readingFields, type Device } from './api'
-const props = defineProps<{ device: Device }>()
+const props = defineProps<{ device: Device; hideApp?: boolean }>()
 const readings = computed(() => {
   const { state, custom_fields } = props.device
   return [
-    ...readingFields.filter((f) => !custom_fields.some((c) => c.key === f.key)),
+    ...readingFields.filter(
+      (f) =>
+        !(props.hideApp && f.key === 'app_name') && !custom_fields.some((c) => c.key === f.key),
+    ),
     ...custom_fields.map((f) => ({ ...f, unit: '' })),
   ]
     .filter((f) => state[f.key] != null && !('role' in f && f.role === 'external_power'))

@@ -1,5 +1,41 @@
 import { test, expect } from '@playwright/test'
 
+test('应用名仅替换首页的使用中提示，保留未使用提示和同名自定义字段', async ({ page }) => {
+  await page.route('**/api/status/events', (route) => route.abort())
+  await page.route('**/api/status', async (route) => {
+    const snapshot = await (await route.fetch()).json()
+    snapshot.site.display.background_url = ''
+    const device = { kind: 'desktop', os: 'windows', online: 'online', custom_fields: [] }
+    snapshot.devices = [
+      { name: '未公开应用', state: { using: true } },
+      { name: '仅公开应用', state: { app_name: 'QQ' } },
+      { name: '未在使用', state: { using: false, app_name: '上次的应用' } },
+      {
+        name: '空应用名',
+        state: { using: true, app_name: '  ' },
+        hints: { ...snapshot.site.display, in_use: '在线办公' },
+      },
+      {
+        name: '旧自定义字段',
+        state: { using: true, app_name: 12 },
+        custom_fields: [{ key: 'app_name', name: '自定义读数', type: 'number' }],
+      },
+    ].map((item, id) => ({ ...device, ...item, id: String(id) }))
+    await route.fulfill({ json: snapshot })
+  })
+  await page.goto('/')
+  await expect(page.locator('.device-activity')).toHaveText([
+    '使用中',
+    'QQ',
+    '未在使用',
+    '在线办公',
+    '使用中',
+  ])
+  await expect(page.getByText('上次的应用')).toHaveCount(0)
+  await expect(page.locator('.field-readings dt')).toHaveText('自定义读数')
+  await expect(page.locator('.field-readings dd')).toHaveText('12')
+})
+
 test('手机长设备列表的备案区随页面滚动', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.route('**/api/status/events', (route) => route.abort())
@@ -136,8 +172,10 @@ test('initialize admin, create device, report, live privacy change and persisten
   await expect(publicPage.getByText('工作中')).toBeVisible()
   await expect(publicPage.getByText('温度（℃）')).toBeVisible()
   await expect(publicPage.getByText('23.5%')).toBeVisible()
+  await expect(page.getByText('当前应用', { exact: true })).toBeVisible()
+  await expect(publicPage.locator('.device-activity')).toHaveText('QQ')
+  await expect(publicPage.getByText('当前应用', { exact: true })).toHaveCount(0)
   for (const view of [page, publicPage]) {
-    await expect(view.getByText('当前应用', { exact: true })).toBeVisible()
     await expect(view.getByText('QQ', { exact: true })).toBeVisible()
     await expect(view.getByText('聊天窗口标题')).toHaveCount(0)
     await expect(view.getByText(/已接电 · 充电中/)).toBeVisible()
@@ -147,6 +185,8 @@ test('initialize admin, create device, report, live privacy change and persisten
     data: { ...readings, status: null, app_name: '哔哩哔哩', battery_percent: 100 },
   })
   expect(pluggedIn.status()).toBe(204)
+  await expect(publicPage.locator('.device-activity')).toHaveText('哔哩哔哩')
+  await expect(publicPage.getByText('使用中', { exact: true })).toHaveCount(0)
   for (const view of [page, publicPage]) {
     await expect(view.getByText('哔哩哔哩', { exact: true })).toBeVisible()
     await expect(view.getByText('QQ', { exact: true })).toHaveCount(0)
@@ -187,9 +227,10 @@ test('initialize admin, create device, report, live privacy change and persisten
   // Editing a Vue-reactive device must open correctly, and privacy updates propagate over SSE.
   await request.post('/api/device/report', {
     headers: { Authorization: `Bearer ${key}` },
-    data: { using: false },
+    data: { using: false, app_name: '哔哩哔哩' },
   })
   await expect(publicPage.getByText('合盖休眠')).toBeVisible()
+  await expect(publicPage.getByText('哔哩哔哩')).toHaveCount(0)
   await page.getByRole('button', { name: '编辑设备', exact: true }).click()
   await expect(page.getByLabel('接收内存使用率')).not.toBeChecked()
   await page.getByRole('button', { name: '停用内存使用率' }).click()
